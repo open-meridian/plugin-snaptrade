@@ -104,14 +104,14 @@ class Oms(oms.Role):
     """`oms`: releases them; hears nothing it keeps."""
 
     seed = False
-    on_order_updated = on_booking_updated = on_alert_changed = staticmethod(_nothing)
+    on_order_changed = on_booking_changed = on_alert_changed = staticmethod(_nothing)
 
 
 class Ems(ems.Role):
     """`ems`: claims, places, changes and accepts; hears nothing it keeps."""
 
     seed = False
-    on_order_updated = on_placement_updated = on_execution_recorded = staticmethod(_nothing)
+    on_order_changed = on_placement_changed = on_execution_recorded = staticmethod(_nothing)
 
 
 class Reporting(reporting.Role):

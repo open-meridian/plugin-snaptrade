@@ -209,7 +209,7 @@ class Rig:
         return ops.ListOrdersResult(
             orders=self.orders,
             executions=self.executions,
-            as_of=ops.Watermark(
+            watermark=ops.Watermark(
                 partitions=[ops.PartitionSequence(partition="book", sequence=7)]
             ),
         )

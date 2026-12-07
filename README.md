@@ -10,14 +10,14 @@ custodian states it. It holds the `custody` role, and from contract v22 the
 at SnapTrade's trading API and reports what SnapTrade did with them
 ("Trading", below), and from contract v23 the fills of orders placed in a
 broker's own app, for the `ems` to accept or answer DK. This is release
-0.21.0 (CHANGELOG.md says what each release changed). How to set it up and use it,
+0.25.0 (CHANGELOG.md says what each release changed). How to set it up and use it,
 for its admin and its readers, is in [docs/](docs/README.md): the sections
 each version ships with its declaration, which a deployment shows on the
 plugin's Documentation tab (contract v25). How a plugin
 like it is built is documented at [open-meridian.dev](https://open-meridian.dev).
 
-It is built on the SDK it pins, `open-meridian==0.37.1`, which declares
-contract 30 (0.24.0: its storage read once registered, on a shard of its
+It is built on the SDK it pins, `open-meridian==0.38.0`, which declares
+contract 31 (from contract 30, 0.24.0: its storage read once registered, on a shard of its
 instance the shard's own folder, and each placement sent at most once across
 a takeover; 0.23.0: the pins alone). From 0.22.0,
 contract v29: its work is one class for each role it holds --
@@ -321,7 +321,7 @@ owner's alone, manual, later.
   each account, and each such order's fills, are kept in its storage
   (`trading/originated.json`), so a restart reports nothing twice. Once an
   accept creates the `ems`'s placement at filled naming the venue order, the
-  plugin hears it (PlacementUpdated, or the fill matched on
+  plugin hears it (PlacementChanged, or the fill matched on
   ExecutionRecorded) and reports the order's later fills and busts on that
   placement, and the commission charges it reported on no placement again
   on it (ruling 17); after a DK, a later fill is reported on no placement
@@ -1149,9 +1149,9 @@ else from Open Meridian, plus SnapTrade's official Python SDK
 (`snaptrade-python-sdk`, pinned exactly), which only `src/snaptrade/venue.py`
 imports.
 
-The SDK is pinned exactly, `open-meridian==0.37.1`, and the `Dockerfile` and
-`Makefile` build on the base image of the same version, `plugin-python:0.37.0`,
-by its digest. 0.37.0 is on PyPI and its base image on ghcr.io, which CI
+The SDK is pinned exactly, `open-meridian==0.38.0`, and the `Dockerfile` and
+`Makefile` build on the base image of the same version, `plugin-python:0.38.0`,
+by its digest. 0.38.0 is on PyPI and its base image on ghcr.io, which CI
 installs.
 Where the sibling `meridian-python` checkout carries exactly that version,
 one not yet published, the `Makefile` builds from it (`SDK_REPO`): the tests'

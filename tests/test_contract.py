@@ -135,9 +135,10 @@ async def test_a_row_says_its_side_and_what_was_and_was_not_reported() -> None:
     # A value SnapTrade did not report is left unset, never zero; cash's is its amount.
     assert [row.HasField("market_value") for row in rows] == [False, False, True]
     assert meridian.as_money(rows[2].market_value) == meridian.Money(Decimal("200.00"), "CAD")
-    # Contract v11 deprecates both marks: a currency closed by a rule says so
-    # in its provenance, and the street counts each asset once.
-    assert not any(row.currency_assumed or row.also_counted_in_cash for row in rows)
+    # Contract v11 deprecated both marks and contract 31 removed them: a currency
+    # closed by a rule says so in its provenance, and the street counts each asset once.
+    for mark in ("currency_assumed", "also_counted_in_cash"):
+        assert all(mark not in row.DESCRIPTOR.fields_by_name for row in rows)
     # No settled quantity was closed for these rows, so none is sent.
     assert not any(row.HasField("settle_date_quantity") for row in rows)
     # Each row names the raw record it was converted from, kept by this instance.
@@ -168,7 +169,7 @@ async def test_a_fund_snaptrade_counts_in_cash_is_stated_a_money_market_fund() -
     assert resolve.stated_instrument_type == ops.INSTRUMENT_TYPE_MONEY_MARKET_FUND
     # Not marked: the cash beside it is sent net of it (normalise.py).
     (row,) = sidecar.sent("RecordHolding")
-    assert not row.also_counted_in_cash
+    assert "also_counted_in_cash" not in row.DESCRIPTOR.fields_by_name
 
 
 async def test_a_statement_names_its_external_account_and_institution() -> None:
@@ -197,9 +198,9 @@ async def test_buying_power_in_one_currency_is_the_accounts_one_set_of_figures()
     ):
         assert not figures.HasField(unreported)
     assert list(figures.collateral) == []
-    # The flat figures a plugin before v7 sent are sent no more.
+    # The flat figures a plugin before v7 sent are sent no more (contract 31 removed them).
     for flat in ("buying_power", "margin_requirement", "maintenance_excess"):
-        assert not opened.HasField(flat)
+        assert flat not in opened.DESCRIPTOR.fields_by_name
 
 
 async def test_the_accounts_total_value_is_its_net_liquidation_exactly() -> None:
@@ -528,11 +529,6 @@ KNOWN_PARAMETERS = {
         "read_at_ns",
         "expected_rows",
         "acting_for",
-        # Known, and never sent: v7 refuses the flat figures beside `figures`.
-        "buying_power",
-        "margin_requirement",
-        "maintenance_excess",
-        "currency_assumed",
         "external_account_id",
         "institution",
         "figures",
@@ -554,8 +550,6 @@ KNOWN_PARAMETERS = {
         "acting_for",
         "side",
         "settle_date_quantity",
-        "currency_assumed",
-        "also_counted_in_cash",
         "average_cost",
         "lots",
         # Known, and never sent: SnapTrade reports no total cost basis and no
@@ -613,7 +607,7 @@ KNOWN_PARAMETERS = {
         "new_account_note",
         "acting_for",
     },
-    "read_accounts_for_linking": {"acting_for"},
+    "list_accounts": {"acting_for"},
     # Known, and not used: a custody plugin records the street; it neither
     # reads nor hears it.
     "list_custodial_positions": {
@@ -628,7 +622,7 @@ KNOWN_PARAMETERS = {
         # v27: a rate and a dataset's liveness heard, a reading role's.
         "rates_recorded",
         "liveness_recorded",
-        "custodial_position_updated",
+        "custodial_position_changed",
         "seed",
         "statement_recorded",
         # Known, and not heard (v8): the book of record's deliveries go to the
@@ -660,12 +654,12 @@ KNOWN_PARAMETERS = {
         # placement accepted or answered DK. Known, and not heard: the order,
         # unplaced fact and locate deliveries go to the roles that read the
         # book, and a catalogue to the ems and oms.
-        "placement_updated",
+        "placement_changed",
         "trading_instruction_changed",
-        "order_updated",
+        "order_changed",
         "execution_recorded",
         "unplaced_fact_recorded",
-        "locate_updated",
+        "locate_changed",
         "report_venue_catalogue",
         "subjects",
         # Known, and not heard (v23): a market's outcomes go to the readers.
@@ -673,7 +667,7 @@ KNOWN_PARAMETERS = {
         # Known, and not heard (v24): a booking and an alert go to the roles
         # that book and review them; a merged instrument's replacement is
         # heard by a plugin keeping instrument IDs, and this one keeps none.
-        "booking_updated",
+        "booking_changed",
         "alert_changed",
         "replace_merged_instrument",
         # Known, and not heard (v26): a finished job goes to the role that
@@ -950,7 +944,7 @@ KNOWN_PARAMETERS = {
         "acting_for",
         "axe_id",
         "connectivity_instance_id",
-        "destination",
+        "destination_venue_id",
         "handling_instructions",
         "idempotency_key",
         "limit_price",
@@ -997,7 +991,7 @@ KNOWN_PARAMETERS = {
         "capacity",
         "cash_quantity",
         "customer_id",
-        "dealt_currency",
+        "dealt_currency_instrument_id",
         "decided_by",
         "direction",
         "execution_instructions",
@@ -1017,7 +1011,7 @@ KNOWN_PARAMETERS = {
         "quantity",
         "quote_at_receipt",
         # v23: an FX order's quote currency, portfolio's to propose.
-        "quote_currency",
+        "quote_currency_instrument_id",
         "received_at_ns",
         "received_precision",
         "relieve_lot_ids",
@@ -1063,7 +1057,7 @@ KNOWN_PARAMETERS = {
         "charge_ids",
         "from_value_date",
         "idempotency_key",
-        "pair",
+        "pair_instrument_ids",
         "raw_record",
         "rolled_at_ns",
         "to_value_date",
@@ -1431,6 +1425,34 @@ KNOWN_PARAMETERS["resolve_identifier"] = KNOWN_PARAMETERS["resolve_identifier"] 
 # open-meridian 0.37.0: a charge reported under its key, which the SDK's
 # Trader gives each charge it reports (`charge:<charge>|<placement>`).
 KNOWN_PARAMETERS["report_charge"] = KNOWN_PARAMETERS["report_charge"] | {"idempotency_key"}
+# open-meridian 0.38.0 (contract 31), known, and not used: the SDK's Trader
+# reports each placement and fill itself, and the other acts are the oms's,
+# the ems's and the book's; a key on each act, a placement's change request
+# and client order ID, and a fill's execution ID source and package fill.
+for _name in (
+    "accept_execution",
+    "acknowledge_alert",
+    "book_order",
+    "correct_booking",
+    "dont_know_execution",
+    "hand_off_booking",
+    "propose_lifecycle_events",
+    "raise_alert",
+    "record_sleeve_cross",
+    "release_lifecycle_event",
+    "report_give_up",
+    "set_allocation_instruction",
+):
+    KNOWN_PARAMETERS[_name] = KNOWN_PARAMETERS[_name] | {"idempotency_key"}
+KNOWN_PARAMETERS["report_placement"] = KNOWN_PARAMETERS["report_placement"] | {
+    "change_request_id",
+    "idempotency_key",
+    "venue_client_order_id",
+}
+KNOWN_PARAMETERS["report_execution"] = KNOWN_PARAMETERS["report_execution"] | {
+    "execution_id_source",
+    "package_venue_execution_id",
+}
 
 
 def test_the_pinned_sdk_has_no_operation_or_parameter_this_plugin_does_not_know() -> None:
