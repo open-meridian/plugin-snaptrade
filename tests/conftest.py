@@ -65,7 +65,7 @@ _OPERATIONS = SimpleNamespace(
     ResolveIdentifier="ResolveIdentifier",
     ReportMissingInstrument="ReportMissingInstrument",
     ReportExternalAccounts="ReportExternalAccounts",
-    ReadAccountsForLinking="ReadAccountsForLinking",
+    ListAccounts="ListAccounts",
     LinkExternalAccount="LinkExternalAccount",
     RecordActivity="RecordActivity",
     ReResolveActivity="ReResolveActivity",
@@ -197,9 +197,9 @@ class Sidecar(Operations):
             return ops.ReResolveActivityResult(
                 activity_id=self.activities[key], already_recorded=already
             )
-        if name == "ReadAccountsForLinking":
+        if name == "ListAccounts":
             # The accounts granted to this instance (contract v20).
-            return ops.ReadAccountsForLinkingResult(accounts=self.granted)
+            return ops.ListAccountsResult(accounts=self.granted)
         if name == "LinkExternalAccount":
             # The conductor creates a named account and links it in one step,
             # and a link replaces the one standing.

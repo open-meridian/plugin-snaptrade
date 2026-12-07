@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
+- SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.
 - A position reports the ISIN, CUSIP or SEDOL its description names, each only where its check digit holds.
 
 ## 0.24.0

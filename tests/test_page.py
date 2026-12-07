@@ -360,7 +360,7 @@ def test_the_pages_at_admin_are_refused_under_open_and_view(
             # Two roles (contract v15): the refusal names the role it serves.
             assert status == 403 and "under Manage" in body and "this session holds" in body
             assert "Alpaca" not in body and ALPACA not in body
-    assert sidecar.sent("ReadAccountsForLinking") == []
+    assert sidecar.sent("ListAccounts") == []
 
 
 def test_manage_is_sent_to_its_first_tab(server: int) -> None:
@@ -448,7 +448,7 @@ def test_the_accounts_tab(server: int, sidecar: Sidecar) -> None:
         f'<om-account-map action="{LINK}" token-name="csrf" token="{token_of(MANAGER)}"' in body
     )
     # The deployment's accounts are read for the admin viewing the page.
-    (read,) = sidecar.sent("ReadAccountsForLinking")
+    (read,) = sidecar.sent("ListAccounts")
     assert read.acting_for == assertion(MANAGER)
 
 
@@ -547,7 +547,7 @@ def test_a_reader_sees_only_the_accounts_they_may_read(server: int, sidecar: Sid
     # View acts on nothing: no form, and nothing asked of the sidecar for them.
     assert "<form" not in body and 'name="csrf"' not in body
     assert "data-om-action" not in body
-    reads = [params.acting_for for params in sidecar.sent("ReadAccountsForLinking")]
+    reads = [params.acting_for for params in sidecar.sent("ListAccounts")]
     assert assertion(READER) not in reads
 
 
@@ -592,7 +592,7 @@ def test_somebody_with_nothing_to_read_is_told_so_plainly(
         for name in NAMES:
             assert name not in body
     # Nor are the deployment's accounts read for them.
-    assert sidecar.sent("ReadAccountsForLinking") == []
+    assert sidecar.sent("ListAccounts") == []
 
 
 def test_a_deployment_admin_reads_no_account_by_being_one(
@@ -1034,7 +1034,7 @@ def map_of(body: str) -> dict[str, Any]:
 
 
 def nothing_linked_or_read(sidecar: Sidecar) -> bool:
-    return links_sent(sidecar) == [] and sidecar.sent("ReadAccountsForLinking") == []
+    return links_sent(sidecar) == [] and sidecar.sent("ListAccounts") == []
 
 
 def post_link(port: int, caller: str = MANAGER, **fields: str) -> tuple[int, str, str]:
@@ -1190,7 +1190,7 @@ def test_an_unlinked_account_offers_an_existing_account_and_a_deployment_admin_a
     assert "Link it to an account granted, or create one for it." in body
     # The kit's map offers a deployment admin a new account too.
     assert "no-new-account" not in map_tag(body)
-    (read,) = refusing.sent("ReadAccountsForLinking")
+    (read,) = refusing.sent("ListAccounts")
     assert read.acting_for == assertion(ROOT)
     # The same for the kit's map, as its JSON.
     data = map_of(body)
@@ -1624,8 +1624,8 @@ def test_when_the_deployments_accounts_cannot_be_read_only_a_new_one_is_offered(
     loop: asyncio.AbstractEventLoop,
 ) -> None:
     def refuse(name: str, params: Any) -> Exception | None:
-        if name == "ReadAccountsForLinking":
-            return meridian.CallFailed("ReadAccountsForLinking", "refused", "not an admin")
+        if name == "ListAccounts":
+            return meridian.CallFailed("ListAccounts", "refused", "not an admin")
         return unlinked(name, params)
 
     refusing = Sidecar(refuse=refuse)

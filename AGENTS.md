@@ -153,7 +153,7 @@ custody role's accounts (`caller.read_for("custody")`), never the union.
   in the broker's own app (one no placement names, on a mapped account) on
   no placement, naming the instrument, side and venue order, never what it
   had filled when the plugin first read the account (`Watched`, in
-  storage), and once an accept's placement names the order (PlacementUpdated
+  storage), and once an accept's placement names the order (PlacementChanged
   or ExecutionRecorded) its later fills and charges on that placement;
   tells SnapTrade nothing of an accept or a DK (its catalogue's
   `execution_acknowledgement` is none); reports each fact with

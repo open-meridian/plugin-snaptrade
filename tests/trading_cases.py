@@ -209,7 +209,7 @@ class Rig:
         return ops.ListOrdersResult(
             orders=self.orders,
             executions=self.executions,
-            as_of=ops.Watermark(
+            watermark=ops.Watermark(
                 partitions=[ops.PartitionSequence(partition="book", sequence=7)]
             ),
         )
@@ -236,10 +236,10 @@ class Rig:
 
     async def hear(self, *placements: ops.Placement) -> None:
         self.recorder.answer(
-            "PlacementUpdated",
-            lambda _: [ops.PlacementUpdatedEvent(placement=each) for each in placements],
+            "PlacementChanged",
+            lambda _: [ops.PlacementChangedEvent(placement=each) for each in placements],
         )
-        await hear_row(self.recorder, "PlacementUpdated", self.trader.on_placement_updated)
+        await hear_row(self.recorder, "PlacementChanged", self.trader.on_placement_changed)
 
     async def instruct(
         self, value: ops.TradingInstructionValue, *, instance: str = "snaptrade"
