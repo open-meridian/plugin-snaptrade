@@ -71,7 +71,7 @@ _OPERATIONS = SimpleNamespace(
     ReResolveActivity="ReResolveActivity",
 )
 
-# The deployment's accounts, as ReadAccountsForLinking answers by default.
+# The deployment's accounts, as ListAccounts answers by default.
 DEPLOYMENT_ACCOUNTS = (
     ops.AccountRecord(
         account_id="ACC-1",
@@ -114,7 +114,7 @@ class Sidecar(Operations):
         self.moves: list[tuple[sidecar_pb2.RecordMoveRequest, str]] = []
         self.hold_days = hold_days
         # The deployment's accounts a deployment admin granted this instance
-        # to link to (contract v20): what ReadAccountsForLinking answers.
+        # to link to (contract v20): what ListAccounts answers.
         self.granted: tuple[ops.AccountRecord, ...] = DEPLOYMENT_ACCOUNTS
         self.now_ns = int(NOW.timestamp()) * 1_000_000_000
         self._storage = DECLARATION.storage

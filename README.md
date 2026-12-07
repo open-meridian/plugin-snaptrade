@@ -888,7 +888,7 @@ account's plain row says who it is and its link.
 
 A row's choices open under that row alone. An account not linked is linked
 to **an existing account**, found by typing among the deployment's open
-accounts read with `read_accounts_for_linking` (identities only, which a
+accounts read with `list_accounts` (identities only, which a
 Manage session may read: each with its custodian and type beside its name
 where the deployment has them), or, by a deployment admin, to **a new
 account** (W6.4: a plugin admin links to any existing account; only a
@@ -1308,7 +1308,7 @@ with it (`HARNESS_IMAGE`), which it runs on; below.
 a sidecar, with a broker, the street store and a dashboard, all from the
 released `meridian-runtime` image the `Makefile` pins
 (`RUNTIME_IMAGE`, `<commit>@sha256:<digest>`; the core it names is in the
-`Makefile`, core a5da59a's contract v27; `make ci-local RUNTIME_IMAGE=...
+`Makefile`, core 31c7ce7's contract v31; `make ci-local RUNTIME_IMAGE=...
 HARNESS_IMAGE=...` runs against others).
 That deployment is core's **plugin harness**, published beside the runtime
 as its own image of files, `meridian-harness`, at the same commit's tag
