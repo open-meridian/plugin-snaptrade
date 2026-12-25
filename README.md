@@ -16,7 +16,7 @@ each version ships with its declaration, which a deployment shows on the
 plugin's Documentation tab (contract v25). How a plugin
 like it is built is documented at [open-meridian.dev](https://open-meridian.dev).
 
-It is built on the SDK it pins, `open-meridian==0.38.0`, which declares
+It is built on the SDK it pins, `open-meridian==0.40.1`, which declares
 contract 31 (from contract 30, 0.24.0: its storage read once registered, on a shard of its
 instance the shard's own folder, and each placement sent at most once across
 a takeover; 0.23.0: the pins alone). From 0.22.0,
@@ -266,6 +266,8 @@ owner's alone, manual, later.
   replace endpoint (`POST /accounts/{accountId}/trading/replace`, which
   SnapTrade supports at some brokerages) with the new quantity, limit and
   time in force, and reported replaced with the quantity and limit now;
+  SnapTrade does not say what that quantity counts once an order has begun to
+  fill, so a replace asked for then is rejected `unsupported`, nothing sent;
   where SnapTrade gives the order a new brokerage order ID, as it says a
   brokerage that cancels and places again does, the new ID is reported and
   followed, its fills counted on from the old order's. A change SnapTrade
@@ -1149,9 +1151,9 @@ else from Open Meridian, plus SnapTrade's official Python SDK
 (`snaptrade-python-sdk`, pinned exactly), which only `src/snaptrade/venue.py`
 imports.
 
-The SDK is pinned exactly, `open-meridian==0.38.0`, and the `Dockerfile` and
-`Makefile` build on the base image of the same version, `plugin-python:0.38.0`,
-by its digest. 0.38.0 is on PyPI and its base image on ghcr.io, which CI
+The SDK is pinned exactly, `open-meridian==0.40.1`, and the `Dockerfile` and
+`Makefile` build on the base image of the same version, `plugin-python:0.40.1`,
+by its digest. 0.40.1 is on PyPI and its base image on ghcr.io, which CI
 installs.
 Where the sibling `meridian-python` checkout carries exactly that version,
 one not yet published, the `Makefile` builds from it (`SDK_REPO`): the tests'

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- SDK 0.40.1: an order cancelled while trading is paused or stopped is cancelled and never sent, and a replace of an order that has begun to fill is refused.
+
 ## 0.25.0
 
 - SDK 0.38.0, contract 31: runs on a core of contract 31, which refuses older plugins.

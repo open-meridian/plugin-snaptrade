@@ -169,6 +169,7 @@ async def the_same_fill_twice(recorder: Recorder) -> None:
         venue_order_id=worked.venue_order_id,
     )
     rig.holds(again)
+    rig.executions.clear()
     rig.trader = rig.make()
     await rig.trader.start()
     await rig.trader.poll()

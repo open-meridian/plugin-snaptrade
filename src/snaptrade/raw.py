@@ -155,6 +155,7 @@ ORDERS = ("reading orders", "GET /accounts/{accountId}/orders")
 CANCEL = ("cancelling an order", "POST /accounts/{accountId}/trading/cancel")
 REPLACE = ("replacing an order", "POST /accounts/{accountId}/trading/replace")
 OFFERED = ("stating what the venue offers", "GET /authorizations")
+UNSENT = ("stating what was not sent", "")
 #: A row's call, as its record key names it, and the call kept for it.
 CALLS = {
     "positions": POSITIONS,
@@ -165,6 +166,7 @@ CALLS = {
     "cancel": CANCEL,
     "replace": REPLACE,
     "offered": OFFERED,
+    "unsent": UNSENT,
 }
 #: What an activity's record says of the one entry it keeps.
 ITS_ACTIVITY = "this activity's entry, of the page SnapTrade answered"

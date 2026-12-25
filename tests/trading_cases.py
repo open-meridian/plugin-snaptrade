@@ -207,12 +207,20 @@ class Rig:
 
     def _listed(self, _: Any) -> ops.ListOrdersResult:
         return ops.ListOrdersResult(
-            orders=self.orders,
+            orders=[self._carrying(each) for each in self.orders],
             executions=self.executions,
             watermark=ops.Watermark(
                 partitions=[ops.PartitionSequence(partition="book", sequence=7)]
             ),
         )
+
+    def _carrying(self, order: ops.Order) -> ops.Order:
+        """An order as the book lists it, its placements' executions on it."""
+        held = ops.Order()
+        held.CopyFrom(order)
+        placed = {each.placement_id for each in order.placements}
+        held.executions.extend(e for e in self.executions if e.placement_id in placed)
+        return held
 
     def _executed(self, params: ops.ReportExecutionParams) -> ops.ReportExecutionResult:
         self.minted += 1
@@ -222,13 +230,19 @@ class Rig:
             venue_execution_id=params.venue_execution_id,
             venue_order_id=params.venue_order_id,
             quantity=params.quantity,
+            price=params.price,
             supersedes=params.supersedes,
+            execution_id_source=params.execution_id_source,
+            kind=params.kind,
+            source=params.source,
+            trade_date=params.trade_date,
             state=(
                 ops.EXECUTION_STATE_MATCHED
                 if params.placement_id
                 else ops.EXECUTION_STATE_UNMATCHED
             ),
         )
+        self.executions.append(held)
         return ops.ReportExecutionResult(execution=held)
 
     def holds(self, *placements: ops.Placement, **changes: Any) -> None:
@@ -310,14 +324,14 @@ async def accept(rig: Rig, execution_id: str = "EXE-1", quantity: str = "1") -> 
         venue_order_id="SYN-OUT-0001",
     )
     rig.holds(created)
+    # The book holds the fill on the placement, where the Trader reads what
+    # is booked before it reports the next (SDK 0.40.0).
+    (first,) = [each for each in rig.executions if each.execution_id == execution_id]
+    first.order_id, first.placement_id = created.order_id, ACCEPTED
+    first.state = ops.EXECUTION_STATE_MATCHED
     await rig.hear(created)
-    matched = ops.Execution(
-        execution_id=execution_id,
-        order_id=created.order_id,
-        placement_id=ACCEPTED,
-        venue_order_id="SYN-OUT-0001",
-        state=ops.EXECUTION_STATE_MATCHED,
-    )
+    matched = ops.Execution()
+    matched.CopyFrom(first)
     rig.recorder.answer(
         "ExecutionRecorded", lambda _: ops.ExecutionRecordedEvent(execution=matched)
     )

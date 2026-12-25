@@ -114,6 +114,7 @@ from .raw import (
     ORDERS,
     PLACE,
     REPLACE,
+    UNSENT,
     RawStore,
     trading_call,
     trading_failed,
@@ -128,6 +129,9 @@ log = logging.getLogger("snaptrade.trading")
 #: an account ten requests a minute; the simulated brokerage none.
 POLL_SECONDS = 15
 SYNTHETIC_POLL_SECONDS = 1
+
+#: Said in a record key where no raw record could be kept.
+UNKEPT = "unkept"
 
 #: The environment every SnapTrade connection is in (contract v26): SnapTrade
 #: offers no demo environment, so its session reports live, and an agent's
@@ -477,6 +481,8 @@ class TradingVenue:
             return "SnapTrade replaces buys and sells of the order types it places"
         if change.time_in_force not in TIMES_IN_FORCE:
             return "SnapTrade takes no such time in force"
+        if change.quantity is None:
+            return "SnapTrade's replace names a quantity, and none is known for the order"
         return ""
 
     async def replace(
@@ -484,6 +490,7 @@ class TradingVenue:
     ) -> tuple[VenueOrder | None, str]:
         """A replace, SnapTrade's answer the order's record, whose brokerage
         order ID may be new."""
+        assert change.quantity is not None, "not_replaceable refuses it"
         held = await self._held(code)
         said = ReplaceAsked(
             brokerage_order_id=order_id,
@@ -576,12 +583,16 @@ class TradingVenue:
 
     async def keep(self, name: str, record: Json) -> str:
         """What the Trader decided a placement from before anything was sent
-        (`offered`), kept as a trading record of the account it names."""
+        (`offered`), or why one cancelled was never sent (`unsent`), kept as
+        a trading record of the account it names: its key, or "" where it
+        could not be kept, on which the Trader tells no cancel."""
         stated = _dict(record.get("stated")) or record
         code = str(stated.get("venue_account_code") or "")
         held = self.account(code) or Account(code, "", {}, False, "")
         why = str(stated.get("why") or record.get("why") or "")
-        return self._keep(held, [trading_call(OFFERED, stated, why)], "offered")
+        call, asked = ("unsent", UNSENT) if name == "unsent" else ("offered", OFFERED)
+        key = self._keep(held, [trading_call(asked, stated, why)], call)
+        return "" if key == f"{held.code}/{UNKEPT}/{call}" else key
 
     def _keep(self, held: Account, calls: list[Json], call: str) -> str:
         """An exchange kept in the plugin's storage, and its record key."""
@@ -593,7 +604,7 @@ class TradingVenue:
                 ),
                 self._secrets(),
             )
-        return f"{held.code}/{key or 'unkept'}/{call}"
+        return f"{held.code}/{key or UNKEPT}/{call}"
 
 
 def _charge_of(activity: Json) -> tuple[str, Decimal] | None:
