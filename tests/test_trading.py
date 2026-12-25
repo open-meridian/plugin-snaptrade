@@ -313,9 +313,9 @@ def test_a_cancel_snaptrade_refuses_is_the_change_rejected_as_it_said() -> None:
 
 
 def test_a_replace_after_a_fill_is_refused_and_the_order_fills_on() -> None:
-    """4 of 10 filled, then 12 asked for: SnapTrade does not say what a
+    """50 of 200 filled, then 250 asked for: SnapTrade does not say what a
     quantity on its replace counts (no `replace_quantity`), so the replace is
-    rejected, nothing sent, and the order fills its 10."""
+    rejected, nothing sent, and the order fills on."""
     recorder = Recorder("snaptrade")
     sent: list[Any] = []
 
