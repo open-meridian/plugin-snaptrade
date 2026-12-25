@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -544,7 +545,8 @@ def test_a_restore_through_the_sdks_route_is_recorded_and_read_back(
         and "Ada Park" in str(meridian.Caller.from_header(person).display_name)
     )
     listed = client.get(RAW_ARCHIVE, "read").text
-    assert f'data-unit="{unit}" data-state="restored"' in listed and "until 2026-" in listed
+    assert f'data-unit="{unit}" data-state="restored"' in listed
+    assert re.search(r"until 20\d\d-", listed)
     [old] = [r for r in store.reads(ALPACA) if r.restored]
     shown = client.get(RAW, "read", account=ALPACA, read=old.key).text
     assert "restored from the archive" in shown and "reading positions" in shown

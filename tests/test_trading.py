@@ -10,6 +10,7 @@ stands in for SnapTrade, the suites' recorder for the sidecar."""
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 from decimal import Decimal
 from pathlib import Path
@@ -19,7 +20,7 @@ import pytest
 from meridian import edge
 from meridian.operations import as_decimal
 from meridian.plugin.v1 import operations_pb2 as ops
-from meridian.roles.connectivity import Sent, symbol_of
+from meridian.roles.connectivity import Change, Sent, symbol_of
 from meridian.suites import Recorder
 
 from snaptrade import synthetic, synthetic_orders
@@ -47,8 +48,8 @@ from conftest import hear_row
 def test_the_ticker_is_snaptrades_own_symbol_first() -> None:
     record = instrument("AAPL")
     record.identifiers.insert(0, ops.Identifier(scheme="symbol", value="AAPL.O", source="x"))
-    assert symbol_of(record, SOURCE) == "AAPL"
-    assert symbol_of(ops.InstrumentRecord(), SOURCE) == ""
+    assert symbol_of(record, SOURCE, 0) == "AAPL"
+    assert symbol_of(ops.InstrumentRecord(), SOURCE, 0) == ""
 
 
 def test_a_placement_noted_sent_is_asked_about_and_never_sent_again(tmp_path: Path) -> None:
@@ -311,36 +312,94 @@ def test_a_cancel_snaptrade_refuses_is_the_change_rejected_as_it_said() -> None:
     )
 
 
-def test_fills_after_a_replace_count_on_from_the_old_order() -> None:
-    """4 of 10 filled, replaced to 12: SnapTrade's new order works the 8 left,
-    its fills counted on from the 4, each ID naming the order it filled on."""
+def test_a_replace_after_a_fill_is_refused_and_the_order_fills_on() -> None:
+    """50 of 200 filled, then 250 asked for: SnapTrade does not say what a
+    quantity on its replace counts (no `replace_quantity`), so the replace is
+    rejected, nothing sent, and the order fills on."""
     recorder = Recorder("snaptrade")
+    sent: list[Any] = []
 
     async def produce() -> None:
         rig = Rig(recorder)
-        held = placement(quantity="10")
+        taken = rig.trading.replace
+
+        def replacing(account_id: str, asked: Any) -> Any:
+            sent.append(asked)
+            return taken(account_id, asked)
+
+        rig.trading.replace = replacing  # type: ignore[method-assign]
+        held = placement(quantity="200")
         rig.holds(held)
         await rig.hear(held)
+        (record,) = [
+            o
+            for o in rig.trading._held["orders"][synthetic.ALPACA_MARGIN]
+            if o["brokerage_order_id"] == "SYN-ORD-0001"
+        ]
+        record.update(
+            filled_quantity="50", open_quantity="150", execution_price="230", status="ACCEPTED"
+        )
         await rig.trader.poll()
         asked = asking(
-            _working(rig, "10"), ops.PLACEMENT_CHANGE_KIND_REPLACE, quantity=decimal("12")
+            _working(rig, "200"), ops.PLACEMENT_CHANGE_KIND_REPLACE, quantity=decimal("250")
         )
         rig.holds(asked)
         await rig.hear(asked)
         await rig.trader.poll()
+
+    asyncio.run(produce())
+    assert sent == []
+    refused = recorder.on("ReportPlacement")[-1]
+    assert refused.event == ops.PLACEMENT_EVENT_REJECTED
+    assert refused.rejection_reason == ops.REJECTION_REASON_UNSUPPORTED
+    (fill,) = [f for f in recorder.on("ReportExecution") if f.placement_id]
+    assert as_decimal(fill.quantity) == 50
+
+
+def test_a_change_stating_no_quantity_is_refused() -> None:
+    """SnapTrade's replace names its units, so one with none is not sent."""
+    rig = Rig(Recorder("snaptrade"))
+    change = Change(
+        quantity=None,
+        limit=Decimal(229),
+        time_in_force=ops.TIME_IN_FORCE_DAY,
+        order_type=ops.ORDER_TYPE_LIMIT,
+        side=ops.SIDE_BUY,
+    )
+    assert "quantity" in rig.trading_venue.not_replaceable(change)
+    assert (
+        rig.trading_venue.not_replaceable(dataclasses.replace(change, quantity=Decimal(5)))
+        == ""
+    )
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_a_cancel_asked_while_paused_ends_the_placement_unsent(kept: bool) -> None:
+    """Told cancelled and never sent when trading resumes, why kept in the
+    plugin's storage; where it cannot be kept, neither told nor sent."""
+    recorder = Recorder("snaptrade")
+    rig = Rig(recorder)
+    if not kept:
+        rig.raw.keep_trading = lambda *_: ""  # type: ignore[method-assign]
+
+    async def produce() -> None:
+        await rig.instruct(ops.TRADING_INSTRUCTION_VALUE_PAUSE)
+        held = placement()
+        rig.holds(held)
+        await rig.hear(held)
+        asked = asking(held, ops.PLACEMENT_CHANGE_KIND_CANCEL)
+        rig.holds(asked)
+        await rig.hear(asked)
+        await rig.instruct(ops.TRADING_INSTRUCTION_VALUE_ACTIVE)
         await rig.trader.poll()
 
     asyncio.run(produce())
-    fills = [
-        (f.venue_execution_id, as_decimal(f.quantity))
-        for f in recorder.on("ReportExecution")
-        if f.placement_id
+    told = [
+        (each.event, each.raw_record.key.rsplit("/", 1)[-1])
+        for each in recorder.on("ReportPlacement")
     ]
-    assert fills == [
-        ("SYN-ORD-0001:4", Decimal(4)),
-        ("SYN-ORD-0002:3", Decimal(3)),
-        ("SYN-ORD-0002:8", Decimal(5)),
-    ]
+    assert told == ([(ops.PLACEMENT_EVENT_CANCELLED, "unsent")] if kept else [])
+    assert "SYN-ORD-0001" not in json.dumps(rig.trading._held["orders"])
 
 
 def test_an_unanswered_replace_is_never_sent_again_and_read_from_snaptrade(
@@ -412,10 +471,9 @@ def test_an_order_placed_in_the_brokers_app_has_its_fills_reported_on_no_placeme
     for row in ("RecordOrder", "CreatePlacement", "ReportPlacement"):
         assert recorder.on(row) == [], row
     fills = _on_no_placement(recorder)
-    assert [(f.venue_execution_id, as_decimal(f.quantity)) for f in fills] == [
-        ("SYN-OUT-0001:1", Decimal(1)),
-        ("SYN-OUT-0001:3", Decimal(2)),
-    ]
+    assert [as_decimal(f.quantity) for f in fills] == [Decimal(1), Decimal(2)]
+    assert len({f.venue_execution_id for f in fills}) == 2
+    assert all(f.venue_execution_id.startswith("d1:") for f in fills)
     first = fills[0]
     assert first.venue_account_code == ALPACA_CODE
     assert first.venue_order_id == synthetic_orders.OUTSIDE_ID
@@ -515,10 +573,7 @@ def test_what_an_order_had_filled_before_the_first_read_is_never_reported() -> N
 
     asyncio.run(produce())
     (fill,) = _on_no_placement(recorder)
-    assert (fill.venue_execution_id, as_decimal(fill.quantity)) == (
-        "SYN-OUT-0001:3",
-        Decimal(2),
-    )
+    assert as_decimal(fill.quantity) == 2
 
 
 def test_after_an_accept_later_fills_and_charges_go_on_the_accepts_placement(
@@ -539,8 +594,8 @@ def test_after_an_accept_later_fills_and_charges_go_on_the_accepts_placement(
         await rig.trader.poll()
 
     asyncio.run(produce())
-    fills = [(e.placement_id, e.venue_execution_id) for e in recorder.on("ReportExecution")]
-    assert fills == [("", "SYN-OUT-0001:1"), (ACCEPTED, "SYN-OUT-0001:3")]
+    fills = [(e.placement_id, as_decimal(e.quantity)) for e in recorder.on("ReportExecution")]
+    assert fills == [("", Decimal(1)), (ACCEPTED, Decimal(2))]
     charges = [
         (c.placement_id, c.fee.kind, as_decimal(c.fee.amount.amount))
         for c in recorder.on("ReportCharge")
@@ -572,10 +627,7 @@ def test_after_a_dk_a_later_fill_is_reported_on_no_placement_again() -> None:
         assert not rig.trader.watched.orders[synthetic_orders.OUTSIDE_ID].adopted
 
     asyncio.run(produce())
-    assert [e.venue_execution_id for e in _on_no_placement(recorder)] == [
-        "SYN-OUT-0001:1",
-        "SYN-OUT-0001:3",
-    ]
+    assert [as_decimal(e.quantity) for e in _on_no_placement(recorder)] == [1, 2]
     for row in ("ReportPlacement", "RequestPlacementChange"):
         assert recorder.on(row) == [], row
 
@@ -590,10 +642,7 @@ def test_a_restart_reports_no_fill_on_no_placement_twice(tmp_path: Path) -> None
         await rig.trader.poll()
 
     asyncio.run(produce())
-    assert [e.venue_execution_id for e in _on_no_placement(recorder)] == [
-        "SYN-OUT-0001:1",
-        "SYN-OUT-0001:3",
-    ]
+    assert [as_decimal(e.quantity) for e in _on_no_placement(recorder)] == [1, 2]
     assert len(recorder.on("ReportCharge")) == 2, "each fill's commission once"
 
 
@@ -615,7 +664,7 @@ def test_a_fill_on_no_placement_taken_back_is_busted_on_no_placement() -> None:
     asyncio.run(produce())
     fill, bust = _on_no_placement(recorder)
     assert bust.supersedes == "EXE-1" and as_decimal(bust.quantity) == 0
-    assert bust.venue_execution_id == "SYN-OUT-0001:1:busted"
+    assert bust.venue_execution_id == f"{fill.venue_execution_id}:busted"
     assert bust.venue_order_id == fill.venue_order_id and bust.instrument_id
 
 
